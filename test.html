@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>テスト用</title>
+<meta name="robots" content="noindex">
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background:linear-gradient(135deg,#ffb6c1,#fff0f5); min-height:100vh; display:flex; align-items:center; justify-content:center; }
+.container { background:#fff; border-radius:20px; padding:32px 24px; max-width:360px; width:90%; text-align:center; box-shadow:0 8px 32px rgba(0,0,0,.12); }
+.shop-name { font-size:20px; font-weight:700; color:#c2185b; margin-bottom:4px; }
+.shop-sub { color:#888; font-size:12px; margin-bottom:20px; }
+.qr-badge { display:inline-block; background:#fce4ec; color:#c2185b; font-size:18px; font-weight:700; padding:8px 20px; border-radius:30px; margin-bottom:20px; }
+.msg { font-size:14px; color:#333; line-height:1.7; margin-bottom:20px; }
+.consent-row { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:16px; margin-bottom:8px; font-size:13px; color:#555; }
+.consent-row input[type="checkbox"] { width:18px; height:18px; accent-color:#c2185b; cursor:pointer; flex-shrink:0; }
+.consent-row a { color:#c2185b; text-decoration:underline; cursor:pointer; }
+.btn { display:block; width:100%; padding:16px; border:none; border-radius:12px; font-size:17px; font-weight:700; cursor:pointer; transition:all .2s; }
+.btn-primary { background:linear-gradient(135deg,#06c755,#05a847); color:#fff; }
+.btn-primary:active { transform:scale(.97); }
+.btn-primary:disabled { background:#ccc; cursor:default; }
+.status { margin-top:12px; font-size:14px; color:#888; }
+.done-icon { font-size:64px; margin-bottom:16px; }
+.done-msg { font-size:20px; font-weight:700; color:#333; margin-bottom:8px; }
+.done-sub { font-size:14px; color:#888; line-height:1.6; }
+.fail-box { background:#fff3f3; border:2px solid #e53935; border-radius:12px; padding:14px 12px; margin-bottom:16px; font-size:14px; line-height:1.7; color:#333; }
+.fail-box strong { display:block; font-size:17px; color:#c62828; }
+.hidden { display:none; }
+.loading { display:inline-block; width:20px; height:20px; border:3px solid #fff; border-top-color:transparent; border-radius:50%; animation:spin .8s linear infinite; vertical-align:middle; margin-right:8px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* 同意文オーバーレイ */
+.overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.5); z-index:100; align-items:center; justify-content:center; }
+.overlay.show { display:flex; }
+.policy-box { background:#fff; border-radius:16px; padding:24px 20px; max-width:340px; width:90%; max-height:80vh; overflow-y:auto; position:relative; }
+.policy-box h2 { font-size:16px; color:#c2185b; margin-bottom:12px; }
+.policy-box p { font-size:13px; color:#333; line-height:1.8; margin-bottom:12px; }
+.policy-box .close-btn { display:block; width:100%; padding:12px; border:none; border-radius:10px; background:#c2185b; color:#fff; font-size:15px; font-weight:700; cursor:pointer; margin-top:16px; }
+</style>
+</head>
+<body>
+
+<!-- 登録画面 -->
+<div class="container" id="register-view">
+  <div class="shop-name">リリー</div>
+  <div class="shop-sub">テスト用ページ（お店では使いません）</div>
+  <div class="qr-badge" id="qr-label">QR No.--</div>
+  <div class="msg">
+    ご来店ありがとうございます！<br>
+    ボタンを押してLINE登録をお願いします。
+  </div>
+  <div class="fail-box hidden" id="fail-box">
+    <strong>⚠️ まだ登録できていません</strong>
+    電波のよい所で、下のボタンをもう一度押してください。
+  </div>
+  <button class="btn btn-primary" id="register-btn" onclick="doRegister()" disabled>
+    LINE登録する
+  </button>
+  <div class="consent-row">
+    <input type="checkbox" id="consent-cb" checked onchange="toggleBtn()">
+    <label for="consent-cb"><a onclick="showPolicy()">個人情報の取り扱いについて</a>に同意する</label>
+  </div>
+  <div class="status" id="status">読み込み中...</div>
+</div>
+
+<!-- 完了画面 -->
+<div class="container hidden" id="done-view">
+  <div class="done-icon" id="done-icon">✅</div>
+  <div class="done-msg" id="done-msg">登録完了！</div>
+  <div class="done-sub" id="done-sub">
+    ありがとうございます！<br>
+    友だち追加画面へ移動します...
+  </div>
+  <button class="btn btn-primary" style="margin-top:24px;" id="done-btn" onclick="addFriend()">
+    友だち追加する
+  </button>
+  <div style="margin-top:8px;font-size:12px;color:#aaa;" id="done-hint">自動で移動しない場合はボタンを押してください</div>
+</div>
+
+<!-- エラー画面 -->
+<div class="container hidden" id="error-view">
+  <div class="done-icon">⚠️</div>
+  <div class="done-msg" id="error-title">エラー</div>
+  <div class="done-sub" id="error-msg">しばらくしてからもう一度お試しください。</div>
+</div>
+
+<!-- 同意文オーバーレイ -->
+<div class="overlay" id="policy-overlay" onclick="closePolicy(event)">
+  <div class="policy-box" onclick="event.stopPropagation()">
+    <h2>個人情報の取り扱いについて</h2>
+    <p>当店では、お客様により良いサービスを提供するため、以下の個人情報を取得・利用いたします。</p>
+    <p><strong>取得する情報</strong><br>
+    LINEアカウント情報（表示名・ユーザーID）、ご来店情報</p>
+    <p><strong>利用目的</strong><br>
+    ・お客様の来店管理およびサービス向上<br>
+    ・キャンペーン等のお知らせ配信<br>
+    ・お客様へのご連絡</p>
+    <p><strong>第三者提供</strong><br>
+    お客様の同意なく、第三者に個人情報を提供することはありません。</p>
+    <p><strong>お問い合わせ</strong><br>
+    個人情報に関するお問い合わせは、店舗スタッフまでお申し付けください。</p>
+    <button class="close-btn" onclick="closePolicy()">閉じる</button>
+  </div>
+</div>
+
+<script>
+// ====================================
+// 設定値（★ここだけ環境に合わせて変更★）
+// ====================================
+var GAS_URL = 'https://lily-qr-746577692959.asia-northeast1.run.app/';
+var LIFF_ID = '2009957944-oLE87hGe';
+var FRIEND_ADD_URL = 'https://line.me/R/ti/p/@482rmfbr';
+
+// ====================================
+// 初期化
+// ====================================
+var lineProfile = null;
+var liffReady = false;
+
+// QR番号をURLから取得（LIFF経由のパラメータ対応）
+function getQrNum() {
+  var url = window.location.href;
+  var search = window.location.search || '';
+  var hash = window.location.hash || '';
+  var found = '';
+
+  // 1. searchから取得
+  var p = new URLSearchParams(search);
+  if (p.get('qr')) { found = p.get('qr'); }
+
+  // 2. liff.stateから取得（LIFFがパラメータをliff.stateに格納する場合）
+  if (!found) {
+    var ls = p.get('liff.state') || '';
+    if (ls) {
+      var m = decodeURIComponent(ls).match(/qr=([^&]*)/);
+      if (m) found = m[1];
+    }
+  }
+
+  // 3. hashから取得（LIFFはliff.stateとしてhashに入れることもある）
+  if (!found && hash) {
+    var decoded = decodeURIComponent(hash);
+    var m2 = decoded.match(/qr=([^&]*)/);
+    if (m2) found = m2[1];
+  }
+
+  // 4. href全体から最終手段で探す
+  if (!found) {
+    var m3 = url.match(/[?&#]qr=([^&#]*)/);
+    if (m3) found = m3[1];
+  }
+
+  return found || '0';
+}
+var QR_NUM = getQrNum();
+document.getElementById('qr-label').textContent = 'QR No.' + QR_NUM;
+
+// LIFF初期化
+document.getElementById('status').textContent = 'LIFF初期化中...';
+
+liff.init({ liffId: LIFF_ID }).then(function() {
+  document.getElementById('status').textContent = 'ログイン確認中...';
+  if (!liff.isLoggedIn()) {
+    document.getElementById('status').textContent = 'LINEログインへ移動中...';
+    // ★ redirectUri にQR番号を含めてログイン後もパラメータを保持
+    var redirectBack = window.location.href;
+    if (QR_NUM && QR_NUM !== '0' && redirectBack.indexOf('qr=') === -1) {
+      redirectBack += (redirectBack.indexOf('?') >= 0 ? '&' : '?') + 'qr=' + QR_NUM;
+    }
+    liff.login({ redirectUri: redirectBack });
+    return;
+  }
+  document.getElementById('status').textContent = 'プロフィール取得中...';
+  return liff.getProfile();
+}).then(function(profile) {
+  if (!profile) {
+    document.getElementById('status').textContent = 'ログイン待ち';
+    return;
+  }
+  lineProfile = profile;
+  liffReady = true;
+  toggleBtn();
+  document.getElementById('status').textContent = profile.displayName + 'さん';
+}).catch(function(err) {
+  document.getElementById('status').textContent = 'エラー: ' + (err.message || err);
+});
+
+// ====================================
+// 機能
+// ====================================
+function toggleBtn() {
+  var cb = document.getElementById('consent-cb').checked;
+  document.getElementById('register-btn').disabled = !(cb && liffReady);
+}
+
+// 2026-12-27 送れなかった時は自動で送り直し、それでもだめなら「まだ登録できていません」と出す
+var SEND_TRIES = 3;        // 送る回数（1回目＋送り直し2回）
+var SEND_WAIT_MS = 10000;  // 1回ごとに返事を待つ時間
+
+function sendOnce(data) {
+  var ctrl = new AbortController(), timer;
+  var limit = new Promise(function(_, reject) {
+    timer = setTimeout(function() { reject(new Error('時間切れ')); ctrl.abort(); }, SEND_WAIT_MS);
+  });
+  var send = fetch(GAS_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify(data),
+    signal: ctrl.signal
+  }).then(function(res) {
+    return res.json().then(function(result) { return { code: res.status, result: result }; });
+  });
+  return Promise.race([send, limit]).then(
+    function(r) { clearTimeout(timer); return r; },
+    function(e) { clearTimeout(timer); throw e; }
+  );
+}
+
+function sendWithRetry(data, n) {
+  return sendOnce(data).catch(function(err) {
+    if (n >= SEND_TRIES) throw err;
+    document.getElementById('status').textContent = '電波が弱いようです。もう一度送っています…';
+    return new Promise(function(r) { setTimeout(r, n * 1000); }).then(function() { return sendWithRetry(data, n + 1); });
+  });
+}
+
+function doRegister() {
+  var btn = document.getElementById('register-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading"></span>登録中...';
+  document.getElementById('status').textContent = '';
+  document.getElementById('fail-box').classList.add('hidden');
+
+  var startedAt = Date.now();
+  sendWithRetry({
+    action: 'qrRegister',
+    lineId: lineProfile.userId,
+    displayName: lineProfile.displayName || '',
+    qrNum: QR_NUM,
+    accessToken: liff.getAccessToken()
+  }, 1).then(function(r) {
+    if (r.result.success) { showDoneView(r.result.isRepeater); document.getElementById('done-sub').textContent = 'かかった時間：' + ((Date.now() - startedAt) / 1000).toFixed(1) + '秒'; }
+    else if (r.code >= 500) showNotYet();
+    else showError('まだ登録できていません', r.result.message || '登録に失敗しました');
+  }).catch(showNotYet);
+}
+
+// 登録できなかった時：同じ画面のまま、もう一度押せるようにする
+function showNotYet() {
+  document.getElementById('fail-box').classList.remove('hidden');
+  document.getElementById('status').textContent = '';
+  document.getElementById('register-btn').textContent = 'もう一度登録する';
+  toggleBtn();
+}
+
+function showDoneView(isRepeater) {
+  document.getElementById('register-view').classList.add('hidden');
+  document.getElementById('done-view').classList.remove('hidden');
+  if (isRepeater) {
+    document.getElementById('done-icon').textContent = '🍾';
+    document.getElementById('done-msg').textContent = 'ご来店ありがとうございます';
+    document.getElementById('done-sub').textContent = '';
+    document.getElementById('done-btn').textContent = '公式LINEへ移動';
+  }
+}
+function addFriend() {
+  if (liff.isInClient()) {
+    liff.openWindow({ url: FRIEND_ADD_URL, external: true });
+  } else {
+    window.location.href = FRIEND_ADD_URL;
+  }
+}
+
+function showPolicy() {
+  document.getElementById('policy-overlay').classList.add('show');
+}
+
+function closePolicy(e) {
+  if (!e || e.target === document.getElementById('policy-overlay')) {
+    document.getElementById('policy-overlay').classList.remove('show');
+  }
+}
+
+function showError(title, msg) {
+  document.getElementById('register-view').classList.add('hidden');
+  document.getElementById('error-view').classList.remove('hidden');
+  document.getElementById('error-title').textContent = title;
+  document.getElementById('error-msg').textContent = msg;
+}
+</script>
+</body>
+</html>
