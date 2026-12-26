@@ -71,12 +71,12 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
   <div class="done-msg" id="done-msg">登録完了！</div>
   <div class="done-sub" id="done-sub">
     ありがとうございます！<br>
-    友だち追加画面へ移動します...
+    下のボタンから友だち追加をお願いします
   </div>
   <button class="btn btn-primary" style="margin-top:24px;" id="done-btn" onclick="addFriend()">
     友だち追加する
   </button>
-  <div style="margin-top:8px;font-size:12px;color:#aaa;" id="done-hint">自動で移動しない場合はボタンを押してください</div>
+  <div style="margin-top:8px;font-size:12px;color:#aaa;" id="done-hint">友だち追加で、クーポンが届きます</div>
 </div>
 
 <!-- エラー画面 -->
@@ -264,9 +264,39 @@ function showDoneView(isRepeater) {
     document.getElementById('done-msg').textContent = 'ご来店ありがとうございます';
     document.getElementById('done-sub').textContent = '';
     document.getElementById('done-btn').textContent = '公式LINEへ移動';
+    document.getElementById('done-btn').onclick = openFriendPage;
+    document.getElementById('done-hint').textContent = '';
   }
 }
+// 友だち追加：この画面の上に出る小さな窓で追加する。使えない時・2回目に押した時は、今までの追加ページを開く
+var friendTried = false;
 function addFriend() {
+  if (friendTried || !liff.isInClient() || typeof liff.requestFriendship !== 'function') return openFriendPage();
+  friendTried = true;
+  var btn = document.getElementById('done-btn');
+  btn.disabled = true;
+  liff.requestFriendship({ template: { id: 'coupon' } }).then(function() {
+    return liff.getFriendship().then(function(f) { return f.friendFlag; }, function() { return false; });
+  }).then(function(added) {
+    btn.disabled = false;
+    if (added) showFriendDone();
+  }, function(err) {
+    btn.disabled = false;
+    console.error('requestFriendship', err && err.code, err && err.message);
+    openFriendPage();
+  });
+}
+
+function showFriendDone() {
+  document.getElementById('done-msg').textContent = '友だち追加ありがとうございます！';
+  document.getElementById('done-sub').textContent = 'クーポンはLINEのトークに届きます';
+  document.getElementById('done-hint').textContent = '';
+  var btn = document.getElementById('done-btn');
+  btn.textContent = '閉じる';
+  btn.onclick = function() { liff.closeWindow(); };
+}
+
+function openFriendPage() {
   if (liff.isInClient()) {
     liff.openWindow({ url: FRIEND_ADD_URL, external: true });
   } else {
