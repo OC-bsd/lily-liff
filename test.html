@@ -77,6 +77,7 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
     友だち追加する
   </button>
   <div style="margin-top:8px;font-size:12px;color:#aaa;" id="done-hint">友だち追加で、クーポンが届きます</div>
+  <div style="margin-top:16px;font-size:12px;color:#888;" id="trace">記録</div>
 </div>
 
 <!-- エラー画面 -->
@@ -268,28 +269,46 @@ function showDoneView(isRepeater) {
     document.getElementById('done-hint').textContent = '';
   }
 }
-// 友だち追加：この画面の上に出る小さな窓で追加する。使えない時・2回目に押した時は、今までの追加ページを開く
+// 友だち追加：この画面の上に出る小さな窓で追加する。使えない時・やめた後にもう一度押した時は、今までの追加ページを開く
 var friendTried = false;
 function addFriend() {
-  if (friendTried || !liff.isInClient() || typeof liff.requestFriendship !== 'function') return openFriendPage();
-  friendTried = true;
   var btn = document.getElementById('done-btn');
+  if (!liff.isInClient() || typeof liff.requestFriendship !== 'function') return openFriendPage();
   btn.disabled = true;
-  liff.requestFriendship({ template: { id: 'coupon' } }).then(function() {
-    return liff.getFriendship().then(function(f) { return f.friendFlag; }, function() { return false; });
+  var first = !friendTried;
+  friendTried = true;
+  trace(first ? '窓を出す' : 'もう一度押した');
+  (first ? liff.requestFriendship({ template: { id: 'coupon' } }) : Promise.resolve()).then(function() {
+    if (first) trace('窓が閉じた');
+    return checkFriend(first ? 4 : 1);
   }).then(function(added) {
     btn.disabled = false;
+    trace('友だち：' + (added ? 'はい' : 'いいえ'));
     if (added) showFriendDone();
+    else if (!first) openFriendPage();
   }, function(err) {
     btn.disabled = false;
-    console.error('requestFriendship', err && err.code, err && err.message);
+    trace('窓のエラー：' + (err && err.code) + ' ' + (err && err.message));
     openFriendPage();
   });
 }
 
+// 友だちになったか：LINE側の反映が遅れることがあるので、少し間をあけて数回見る
+function checkFriend(n) {
+  return liff.getFriendship().then(function(f) { return f.friendFlag; }, function() { return false; }).then(function(ok) {
+    if (ok || n <= 1) return ok;
+    return new Promise(function(r) { setTimeout(r, 700); }).then(function() { return checkFriend(n - 1); });
+  });
+}
+
+// テスト用：何が起きたかを画面の下に出す（お店のページには入れない）
+function trace(t) {
+  document.getElementById('trace').textContent += ' → ' + t;
+}
+
 function showFriendDone() {
   document.getElementById('done-msg').textContent = '友だち追加ありがとうございます！';
-  document.getElementById('done-sub').textContent = 'クーポンはLINEのトークに届きます';
+  document.getElementById('done-sub').textContent = 'LINEのトークをご確認ください';
   document.getElementById('done-hint').textContent = '';
   var btn = document.getElementById('done-btn');
   btn.textContent = '閉じる';
@@ -297,6 +316,7 @@ function showFriendDone() {
 }
 
 function openFriendPage() {
+  trace('今までの追加ページを開く');
   if (liff.isInClient()) {
     liff.openWindow({ url: FRIEND_ADD_URL, external: true });
   } else {
