@@ -113,6 +113,7 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
 var GAS_URL = 'https://lily-qr-746577692959.asia-northeast1.run.app/';
 var LIFF_ID = '2009957944-oLE87hGe';
 var FRIEND_ADD_URL = 'https://line.me/R/ti/p/@482rmfbr';
+var CHAT_URL = 'https://line.me/R/oaMessage/%40482rmfbr/';
 
 // ====================================
 // 初期化
@@ -265,7 +266,7 @@ function showDoneView(isRepeater) {
     document.getElementById('done-msg').textContent = 'ご来店ありがとうございます';
     document.getElementById('done-sub').textContent = '';
     document.getElementById('done-btn').textContent = '公式LINEへ移動';
-    document.getElementById('done-btn').onclick = openFriendPage;
+    document.getElementById('done-btn').onclick = openChat;
     document.getElementById('done-hint').textContent = '';
   }
 }
@@ -307,12 +308,23 @@ function trace(t) {
 }
 
 function showFriendDone() {
-  document.getElementById('done-msg').textContent = '友だち追加ありがとうございます！';
+  document.getElementById('done-msg').innerHTML = '友だち追加<br>ありがとうございます！';
   document.getElementById('done-sub').textContent = 'LINEのトークをご確認ください';
   document.getElementById('done-hint').textContent = '';
   var btn = document.getElementById('done-btn');
   btn.textContent = '閉じる';
   btn.onclick = function() { liff.closeWindow(); };
+}
+
+// 2回目以降の人：お店のトークをLINEの中で直接開く（Safariを通らない）。友だちでなければ友だち追加へ
+function openChat() {
+  if (!liff.isInClient()) return openFriendPage();
+  checkFriend(1).then(function(friend) {
+    trace('友だち：' + (friend ? 'はい' : 'いいえ'));
+    if (!friend) return addFriend();
+    trace('トークを開く');
+    liff.openWindow({ url: CHAT_URL, external: false });
+  });
 }
 
 function openFriendPage() {
