@@ -24,9 +24,12 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
 .done-icon { font-size:64px; margin-bottom:16px; }
 .done-msg { font-size:20px; font-weight:700; color:#333; margin-bottom:8px; }
 .done-sub { font-size:14px; color:#888; line-height:1.6; }
+.fail-box { background:#fff3f3; border:2px solid #e53935; border-radius:12px; padding:14px 12px; margin-bottom:16px; font-size:14px; line-height:1.7; color:#333; }
+.fail-box strong { display:block; font-size:17px; color:#c62828; }
 .hidden { display:none; }
 .loading { display:inline-block; width:20px; height:20px; border:3px solid #fff; border-top-color:transparent; border-radius:50%; animation:spin .8s linear infinite; vertical-align:middle; margin-right:8px; }
 @keyframes spin { to { transform:rotate(360deg); } }
+
 /* 同意文オーバーレイ */
 .overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.5); z-index:100; align-items:center; justify-content:center; }
 .overlay.show { display:flex; }
@@ -37,6 +40,7 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
 </style>
 </head>
 <body>
+
 <!-- 登録画面 -->
 <div class="container" id="register-view">
   <div class="shop-name">リリー</div>
@@ -45,6 +49,10 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
   <div class="msg">
     ご来店ありがとうございます！<br>
     ボタンを押してLINE登録をお願いします。
+  </div>
+  <div class="fail-box hidden" id="fail-box">
+    <strong>⚠️ まだ登録できていません</strong>
+    電波のよい所で、下のボタンをもう一度押してください。
   </div>
   <button class="btn btn-primary" id="register-btn" onclick="doRegister()" disabled>
     LINE登録する
@@ -55,25 +63,28 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
   </div>
   <div class="status" id="status">読み込み中...</div>
 </div>
+
 <!-- 完了画面 -->
 <div class="container hidden" id="done-view">
   <div class="done-icon" id="done-icon">✅</div>
   <div class="done-msg" id="done-msg">登録完了！</div>
   <div class="done-sub" id="done-sub">
     ありがとうございます！<br>
-    友だち追加画面へ移動します...
+    下のボタンから友だち追加をお願いします
   </div>
   <button class="btn btn-primary" style="margin-top:24px;" id="done-btn" onclick="addFriend()">
     友だち追加する
   </button>
-  <div style="margin-top:8px;font-size:12px;color:#aaa;" id="done-hint">自動で移動しない場合はボタンを押してください</div>
+  <div style="margin-top:8px;font-size:12px;color:#aaa;" id="done-hint">友だち追加で、クーポンが届きます</div>
 </div>
+
 <!-- エラー画面 -->
 <div class="container hidden" id="error-view">
   <div class="done-icon">⚠️</div>
   <div class="done-msg" id="error-title">エラー</div>
   <div class="done-sub" id="error-msg">しばらくしてからもう一度お試しください。</div>
 </div>
+
 <!-- 同意文オーバーレイ -->
 <div class="overlay" id="policy-overlay" onclick="closePolicy(event)">
   <div class="policy-box" onclick="event.stopPropagation()">
@@ -92,27 +103,33 @@ body { font-family:'Helvetica Neue',Arial,'Hiragino Sans',sans-serif; background
     <button class="close-btn" onclick="closePolicy()">閉じる</button>
   </div>
 </div>
+
 <script>
 // ====================================
 // 設定値（★ここだけ環境に合わせて変更★）
 // ====================================
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbynkswoPrAvXCdswmuiZd6dfnEel6EqIHoyVW_gzfSoJ6NMXWsFdi6A2ofK4u3k4aH8Tg/exec';
+var GAS_URL = 'https://lily-qr-746577692959.asia-northeast1.run.app/';
 var LIFF_ID = '2009957944-YI32Qf02';
 var FRIEND_ADD_URL = 'https://line.me/R/ti/p/@482rmfbr';
+var CHAT_URL = 'https://line.me/R/oaMessage/%40482rmfbr/';
+
 // ====================================
 // 初期化
 // ====================================
 var lineProfile = null;
 var liffReady = false;
+
 // QR番号をURLから取得（LIFF経由のパラメータ対応）
 function getQrNum() {
   var url = window.location.href;
   var search = window.location.search || '';
   var hash = window.location.hash || '';
   var found = '';
+
   // 1. searchから取得
   var p = new URLSearchParams(search);
   if (p.get('qr')) { found = p.get('qr'); }
+
   // 2. liff.stateから取得（LIFFがパラメータをliff.stateに格納する場合）
   if (!found) {
     var ls = p.get('liff.state') || '';
@@ -121,23 +138,31 @@ function getQrNum() {
       if (m) found = m[1];
     }
   }
+
   // 3. hashから取得（LIFFはliff.stateとしてhashに入れることもある）
   if (!found && hash) {
     var decoded = decodeURIComponent(hash);
     var m2 = decoded.match(/qr=([^&]*)/);
     if (m2) found = m2[1];
   }
+
   // 4. href全体から最終手段で探す
   if (!found) {
     var m3 = url.match(/[?&#]qr=([^&#]*)/);
     if (m3) found = m3[1];
   }
+
   return found || '0';
 }
 var QR_NUM = getQrNum();
 document.getElementById('qr-label').textContent = 'QR No.' + QR_NUM;
+
+// 休んでいるサーバーを先に起こしておく（登録ボタンを押す頃には起きている。失敗しても何もしない）
+if (window.fetch) fetch(GAS_URL, { mode: 'no-cors', cache: 'no-store' }).catch(function() {});
+
 // LIFF初期化
 document.getElementById('status').textContent = 'LIFF初期化中...';
+
 liff.init({ liffId: LIFF_ID }).then(function() {
   document.getElementById('status').textContent = 'ログイン確認中...';
   if (!liff.isLoggedIn()) {
@@ -164,6 +189,7 @@ liff.init({ liffId: LIFF_ID }).then(function() {
 }).catch(function(err) {
   document.getElementById('status').textContent = 'エラー: ' + (err.message || err);
 });
+
 // ====================================
 // 機能
 // ====================================
@@ -171,53 +197,67 @@ function toggleBtn() {
   var cb = document.getElementById('consent-cb').checked;
   document.getElementById('register-btn').disabled = !(cb && liffReady);
 }
+
+// 2026-12-27 送れなかった時は自動で送り直し、それでもだめなら「まだ登録できていません」と出す
+var SEND_TRIES = 3;        // 送る回数（1回目＋送り直し2回）
+var SEND_WAIT_MS = 10000;  // 1回ごとに返事を待つ時間
+
+function sendOnce(data) {
+  var ctrl = new AbortController(), timer;
+  var limit = new Promise(function(_, reject) {
+    timer = setTimeout(function() { reject(new Error('時間切れ')); ctrl.abort(); }, SEND_WAIT_MS);
+  });
+  var send = fetch(GAS_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify(data),
+    signal: ctrl.signal
+  }).then(function(res) {
+    return res.json().then(function(result) { return { code: res.status, result: result }; });
+  });
+  return Promise.race([send, limit]).then(
+    function(r) { clearTimeout(timer); return r; },
+    function(e) { clearTimeout(timer); throw e; }
+  );
+}
+
+function sendWithRetry(data, n) {
+  return sendOnce(data).catch(function(err) {
+    if (n >= SEND_TRIES) throw err;
+    document.getElementById('status').textContent = '電波が弱いようです。もう一度送っています…';
+    return new Promise(function(r) { setTimeout(r, n * 1000); }).then(function() { return sendWithRetry(data, n + 1); });
+  });
+}
+
 function doRegister() {
   var btn = document.getElementById('register-btn');
   btn.disabled = true;
   btn.innerHTML = '<span class="loading"></span>登録中...';
   document.getElementById('status').textContent = '';
-  var data = {
+  document.getElementById('fail-box').classList.add('hidden');
+
+  sendWithRetry({
     action: 'qrRegister',
     lineId: lineProfile.userId,
     displayName: lineProfile.displayName || '',
-    qrNum: QR_NUM
-  };
-
-  var done = false;
-
-  var timeout = setTimeout(function() {
-    if (!done) {
-      done = true;
-      showDoneView(false);
-    }
-  }, 15000);
-
-  fetch(GAS_URL, {
-    method: 'POST',
-    redirect: 'follow',
-    headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify(data)
-  })
-  .then(function(res) { return res.json(); })
-  .then(function(result) {
-    if (!done) {
-      done = true;
-      clearTimeout(timeout);
-      if (result.success) {
-        showDoneView(result.isRepeater);
-      } else {
-        showError('登録エラー', result.message || '登録に失敗しました');
-      }
-    }
-  })
-  .catch(function(err) {
-    if (!done) {
-      done = true;
-      clearTimeout(timeout);
-      showDoneView(false);
-    }
-  });
+    qrNum: QR_NUM,
+    accessToken: liff.getAccessToken()
+  }, 1).then(function(r) {
+    if (r.result.success) showDoneView(r.result.isRepeater);
+    else if (r.code >= 500) showNotYet();
+    else showError('まだ登録できていません', r.result.message || '登録に失敗しました');
+  }).catch(showNotYet);
 }
+
+// 登録できなかった時：同じ画面のまま、もう一度押せるようにする
+function showNotYet() {
+  document.getElementById('fail-box').classList.remove('hidden');
+  document.getElementById('status').textContent = '';
+  document.getElementById('register-btn').textContent = 'もう一度登録する';
+  toggleBtn();
+}
+
 function showDoneView(isRepeater) {
   document.getElementById('register-view').classList.add('hidden');
   document.getElementById('done-view').classList.remove('hidden');
@@ -226,23 +266,74 @@ function showDoneView(isRepeater) {
     document.getElementById('done-msg').textContent = 'ご来店ありがとうございます';
     document.getElementById('done-sub').textContent = '';
     document.getElementById('done-btn').textContent = '公式LINEへ移動';
+    document.getElementById('done-btn').onclick = openChat;
+    document.getElementById('done-hint').textContent = '';
   }
 }
+// 友だち追加：この画面の上に出る小さな窓で追加する。使えない時・やめた後にもう一度押した時は、今までの追加ページを開く
+var friendTried = false;
 function addFriend() {
+  var btn = document.getElementById('done-btn');
+  if (!liff.isInClient() || typeof liff.requestFriendship !== 'function') return openFriendPage();
+  btn.disabled = true;
+  var first = !friendTried;
+  friendTried = true;
+  (first ? liff.requestFriendship({ template: { id: 'coupon' } }) : Promise.resolve()).then(function() {
+    return checkFriend(first ? 4 : 1);
+  }).then(function(added) {
+    btn.disabled = false;
+    if (added) showFriendDone();
+    else if (!first) openFriendPage();
+  }, function(err) {
+    btn.disabled = false;
+    openFriendPage();
+  });
+}
+
+// 友だちになったか：LINE側の反映が遅れることがあるので、少し間をあけて数回見る
+function checkFriend(n) {
+  return liff.getFriendship().then(function(f) { return f.friendFlag; }, function() { return false; }).then(function(ok) {
+    if (ok || n <= 1) return ok;
+    return new Promise(function(r) { setTimeout(r, 700); }).then(function() { return checkFriend(n - 1); });
+  });
+}
+
+function showFriendDone() {
+  document.getElementById('done-msg').innerHTML = '友だち追加<br>ありがとうございます！';
+  document.getElementById('done-sub').textContent = 'LINEのトークをご確認ください';
+  document.getElementById('done-hint').textContent = '';
+  var btn = document.getElementById('done-btn');
+  btn.textContent = '閉じる';
+  btn.onclick = function() { liff.closeWindow(); };
+}
+
+// 2回目以降の人：お店のトークをLINEの中で直接開く（Safariを通らない）。友だちでなければ友だち追加へ
+function openChat() {
+  if (!liff.isInClient()) return openFriendPage();
+  checkFriend(1).then(function(friend) {
+    if (!friend) return addFriend();
+    liff.openWindow({ url: CHAT_URL, external: false });
+  });
+}
+
+function openFriendPage() {
   if (liff.isInClient()) {
     liff.openWindow({ url: FRIEND_ADD_URL, external: true });
   } else {
     window.location.href = FRIEND_ADD_URL;
   }
 }
+
 function showPolicy() {
   document.getElementById('policy-overlay').classList.add('show');
 }
+
 function closePolicy(e) {
   if (!e || e.target === document.getElementById('policy-overlay')) {
     document.getElementById('policy-overlay').classList.remove('show');
   }
 }
+
 function showError(title, msg) {
   document.getElementById('register-view').classList.add('hidden');
   document.getElementById('error-view').classList.remove('hidden');
